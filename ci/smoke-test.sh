@@ -98,7 +98,11 @@ expect_window() {                                 # expect_window <title> <prese
   elif [ "$2" == absent ] && [ "$n" -eq 0 ]; then echo "OK    $3"
   else echo "FAIL  $3 ($1 windows: $n)"; FAILS=$((FAILS+1)); fi
 }
-fg_service() { adb shell am start-foreground-service -n $PKG/.overlay.FloatingService "$@" >/dev/null 2>&1 || adb shell am startservice -n $PKG/.overlay.FloatingService "$@" >/dev/null; }
+# the service is private to the app, so the test asks the app (test copy only) to start or open it
+fg_service() {
+  if [ "${1:-}" == "-a" ]; then adb shell am start -W -n $PKG/.ui.MainActivity --es float open >/dev/null
+  else adb shell am start -W -n $PKG/.ui.MainActivity --es float start >/dev/null; fi
+}
 fg_service; sleep 3
 expect_window CasioBubble present "floating button appears once the permission is given"
 fg_service -a com.tarek.casioboard.OPEN; sleep 2

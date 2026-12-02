@@ -55,6 +55,10 @@ class MainActivity : Activity() {
      */
     private fun pressTestKeys(i: android.content.Intent?) {
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
+        when (i?.getStringExtra("float")) {
+            "start" -> { OverlayPrefs(this).enabled = true; FloatingService.start(this); moveTaskToBack(true); return }
+            "open" -> { FloatingService.start(this, open = true); moveTaskToBack(true); return }
+        }
         val keys = i?.getStringExtra("keys") ?: return
         calc.press(com.tarek.casioboard.engine.calc.Key.ON)
         for (name in keys.split(',').map { it.trim() }.filter { it.isNotEmpty() }) {
