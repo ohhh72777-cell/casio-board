@@ -49,6 +49,8 @@ class KeypadView(
 
         init {
             isClickable = true
+            isFocusable = false                 // never takes keyboard focus (Enter must mean "=")
+            isFocusableInTouchMode = false
             contentDescription = spec.label
         }
 

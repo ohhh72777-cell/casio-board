@@ -30,7 +30,10 @@ leave_app() {                                     # onPause saves the calculator
 FAILS=0
 check() {                                         # check "<what>" "<expected saved result>"
   local got; got=$(saved_result)
-  if [ "$got" == "$2" ]; then echo "OK    $1 → $got"; else echo "FAIL  $1: expected '$2', got '$got'"; FAILS=$((FAILS+1)); fi
+  if [ "$got" == "$2" ]; then echo "OK    $1 → $got"; else
+    echo "FAIL  $1: expected '$2', got '$got'"; FAILS=$((FAILS+1))
+    adb shell run-as $PKG cat shared_prefs/calc_state.xml 2>/dev/null | tr -d '\r' | grep -E 'elements|result|"cursor"' | head -5
+  fi
 }
 
 calc() {                                          # calc "<typed text>" "<expected>"

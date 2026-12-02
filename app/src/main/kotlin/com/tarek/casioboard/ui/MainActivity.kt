@@ -51,6 +51,8 @@ class MainActivity : Activity() {
         }
         display = CalculatorDisplayView(this, calc).apply {
             setOnLongClickListener { copyResult(); true }
+            isFocusable = false
+            isFocusableInTouchMode = false
         }
         root.addView(display, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, if (landscape) 3f else 2.6f))
 
@@ -88,8 +90,20 @@ class MainActivity : Activity() {
         Toast.makeText(this, "اتنسخ: $text", Toast.LENGTH_SHORT).show()
     }
 
-    /** A physical or Bluetooth keyboard works too. */
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+    /**
+     * A physical or Bluetooth keyboard works too. Keys are taken here, before any view sees them:
+     * otherwise Enter would "click" whichever on-screen key has the focus instead of meaning "=".
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_HOME ||
+            KeyEvent.isModifierKey(event.keyCode) || event.keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
+            event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN) return handleKey(event.keyCode, event) || super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_UP) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun handleKey(keyCode: Int, event: KeyEvent): Boolean {
         val id = when (keyCode) {
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> KeyId.EQUALS
             KeyEvent.KEYCODE_DEL -> KeyId.DEL
@@ -104,6 +118,6 @@ class MainActivity : Activity() {
         if (id != null) { calc.perform(id); refresh(); return true }
         val ch = event.unicodeChar
         if (ch != 0) { calc.typeKey(ch.toChar()); refresh(); return true }
-        return super.onKeyDown(keyCode, event)
+        return false
     }
 }
