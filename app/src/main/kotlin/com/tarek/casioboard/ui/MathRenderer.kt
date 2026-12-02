@@ -139,15 +139,16 @@ class MathRenderer(private val ink: Int, private val dim: Int) {
                 val top = signH * 0.62f
                 val bottom = signH * 0.38f
                 val dx = textBox("dx", size)
-                val bodyX = signW + limW + size * 0.1f
+                val limX = signW * 1.15f
+                val bodyX = limX + limW + size * 0.12f
                 val asc = maxOf(top + upper.asc * 0.4f, body.asc)
                 val desc = maxOf(bottom + lower.desc, body.desc)
                 fun shift(bx: Box, dx0: Float, dy: Float) = bx.caret?.let { RectF(it.left + dx0, it.top + dy, it.right + dx0, it.bottom + dy) }
-                val caret = shift(upper, signW, -top + upper.asc) ?: shift(lower, signW, bottom - lower.desc) ?: shift(body, bodyX, 0f)
+                val caret = shift(upper, limX, -top + upper.asc) ?: shift(lower, limX, bottom - lower.desc) ?: shift(body, bodyX, 0f)
                 Box(bodyX + body.w + size * 0.1f + dx.w, asc, desc, caret) { c, x, b ->
                     integralSign(c, x, b - top, b + bottom, signW, stroke)
-                    upper.draw(c, x + signW, b - top + upper.asc)
-                    lower.draw(c, x + signW, b + bottom - lower.desc)
+                    upper.draw(c, x + limX, b - top + upper.asc)
+                    lower.draw(c, x + limX, b + bottom - lower.desc)
                     body.draw(c, x + bodyX, b)
                     dx.draw(c, x + bodyX + body.w + size * 0.1f, b)
                 }

@@ -77,8 +77,15 @@ class CalculatorDisplayView(context: Context, private val calc: CalculatorContro
 
         val p = calc.promptView
         // the input (Natural Display), scrolled so the cursor stays on screen
-        val input = renderer.layoutEditor(calc.editor, size, showCaret = calc.editing)
-        val inputBase = bodyTop + input.asc + size * 0.1f
+        // tall inputs (∫, Σ, nested fractions) shrink so they stay inside the upper part of the screen
+        val maxInputH = (rect.bottom - bodyTop) * (if (p != null || calc.resultDisplay != null) 0.62f else 0.9f)
+        var inSize = size
+        var input = renderer.layoutEditor(calc.editor, inSize, showCaret = calc.editing)
+        while (input.asc + input.desc > maxInputH && inSize > size * 0.45f) {
+            inSize *= 0.88f
+            input = renderer.layoutEditor(calc.editor, inSize, showCaret = calc.editing)
+        }
+        val inputBase = bodyTop + input.asc + size * 0.05f
         val avail = ri - l
         val caret = input.caret
         if (caret != null) {
@@ -90,7 +97,7 @@ class CalculatorDisplayView(context: Context, private val calc: CalculatorContro
         canvas.clipRect(l - 2, bodyTop - size * 0.2f, ri + 2, rect.bottom - inset * 0.3f)
         input.draw(canvas, l - scroll, inputBase)
         if (caret != null && calc.editing) {
-            caretPaint.strokeWidth = maxOf(2f, size * 0.07f)
+            caretPaint.strokeWidth = maxOf(2f, inSize * 0.07f)
             canvas.drawLine(l - scroll + caret.left, inputBase + caret.top, l - scroll + caret.left, inputBase + caret.bottom, caretPaint)
         }
         canvas.restore()

@@ -137,7 +137,9 @@ class KeypadView(
             val base = labelH * 0.82f
             if (round) {
                 // SHIFT, ALPHA, MODE (SETUP), ON: the name is printed above the round key
-                small.textSize = minOf(labelH * 0.62f, w / 5.5f)
+                small.textSize = 100f
+                val widest = small.measureText("MODE SETUP")
+                small.textSize = minOf(labelH * 0.62f, w / 5.5f, 100f * w * 0.92f / widest)
                 when (spec.key) {
                     Key.SHIFT -> { small.color = if (shiftOn()) Color.WHITE else SHIFT_COLOR; c.drawText("SHIFT", w / 2, base, small) }
                     Key.ALPHA -> { small.color = if (alphaOn()) Color.WHITE else ALPHA_COLOR; c.drawText("ALPHA", w / 2, base, small) }
