@@ -30,6 +30,27 @@ class MainActivity : Activity() {
         CalcSession.ensureLoaded(this)
         offSeen = calc.offRequests
         buildUi()
+        pressTestKeys(intent)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        pressTestKeys(intent)
+    }
+
+    /**
+     * Test copies only (never the signed release): the emulator test passes key names such as
+     * "FRAC,D1,DOWN,D3" to press real keys, then takes a screenshot of the result.
+     */
+    private fun pressTestKeys(i: android.content.Intent?) {
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
+        val keys = i?.getStringExtra("keys") ?: return
+        calc.press(com.tarek.casioboard.engine.calc.Key.ON)
+        for (name in keys.split(',').map { it.trim() }.filter { it.isNotEmpty() }) {
+            val k = com.tarek.casioboard.engine.calc.Key.values().firstOrNull { it.name == name } ?: continue
+            calc.press(k)
+        }
+        if (::body.isInitialized) body.refresh()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

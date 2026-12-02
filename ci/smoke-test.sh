@@ -87,5 +87,23 @@ else
   echo "OK    no crash, no freeze"
 fi
 
+# Screenshots of the real screen, for a person to look at (Natural Display, menus, landscape size)
+mkdir -p shots
+shot() {                                          # shot <name> <keys>
+  adb shell am start -W -n $PKG/.ui.MainActivity --es keys "$2" >/dev/null
+  sleep 2
+  adb exec-out screencap -p > "shots/api$SDK-$1.png" || true
+}
+adb shell settings put system user_rotation 0
+shot portrait-fraction 'FRAC,D1,DOWN,D3,RIGHT,ADD,SQRT,D8,RIGHT,EQUALS'
+shot portrait-integral 'INTEGRAL,ALPHA,RPAREN,SQUARE,RIGHT,D0,RIGHT,D3'
+shot portrait-pi 'SHIFT,MODE,D4,SHIFT,SIN,D1,DIV,D2,EQUALS'
+shot portrait-mode 'MODE'
+adb shell settings put system user_rotation 1; sleep 3
+shot landscape-sum 'SHIFT,LOGBASE,ALPHA,RPAREN,SQUARE,RIGHT,D1,RIGHT,D1,D0,EQUALS'
+shot landscape-solve 'ALPHA,RPAREN,SQUARE,ALPHA,CALC,D2,SHIFT,CALC,D1,EQUALS'
+adb shell settings put system user_rotation 0
+ls -la shots || true
+
 echo "Failures: $FAILS"
 exit $FAILS
