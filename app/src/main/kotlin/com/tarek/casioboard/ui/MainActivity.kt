@@ -1,6 +1,17 @@
 package com.tarek.casioboard.ui
 
+import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.widget.TextView
+import com.tarek.casioboard.overlay.FloatingService
+import com.tarek.casioboard.overlay.OverlayPrefs
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -33,7 +44,7 @@ class MainActivity : Activity() {
         pressTestKeys(intent)
     }
 
-    override fun onNewIntent(intent: android.content.Intent) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         pressTestKeys(intent)
     }
@@ -61,6 +72,16 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::body.isInitialized) body.refresh()
+        val prefs = OverlayPrefs(this)
+        if (waitingForPermission) {
+            waitingForPermission = false
+            if (FloatingService.canDraw(this)) startFloating()
+            else Toast.makeText(this, "الإذن ما اتفعّلش، فالزرار العايم مش هيظهر.", Toast.LENGTH_LONG).show()
+        } else if (prefs.enabled && !FloatingService.running && FloatingService.canDraw(this)) {
+            FloatingService.start(this)                       // it was on before: bring it back
+        }
+        updateFloatButton()
+        floatButton?.postDelayed({ updateFloatButton() }, 400)
     }
 
     override fun onPause() {
@@ -80,8 +101,73 @@ class MainActivity : Activity() {
         body = CalculatorBodyView(this, calc, ::onKey)
         body.display.setOnLongClickListener { copyResult(); true }
         frame.addView(body)
+        floatButton = TextView(this).apply {
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            val p = (10 * resources.displayMetrics.density).toInt()
+            setPadding(p * 2, p, p * 2, p)
+            background = GradientDrawable().apply { setColor(Color.parseColor("#2F6FD6")); cornerRadius = p * 3f }
+            setOnClickListener { toggleFloating() }
+        }
+        frame.addView(floatButton)
+        updateFloatButton()
         setContentView(frame)
         frame.requestApplyInsets()
+    }
+
+    // ---------- floating calculator ----------
+
+    private var floatButton: TextView? = null
+    private var waitingForPermission = false
+
+    private fun updateFloatButton() {
+        floatButton?.text = if (FloatingService.running) "◉ الآلة العايمة شغالة — إيقاف" else "◎ تشغيل الآلة العايمة فوق السبورة"
+    }
+
+    private fun toggleFloating() {
+        val prefs = OverlayPrefs(this)
+        if (FloatingService.running) {
+            prefs.enabled = false
+            FloatingService.stop(this)
+            floatButton?.postDelayed({ updateFloatButton() }, 300)
+            return
+        }
+        if (!FloatingService.canDraw(this)) { askOverlayPermission(); return }
+        startFloating()
+    }
+
+    private fun startFloating() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 5)   // optional: the button works without it
+        }
+        OverlayPrefs(this).enabled = true
+        CalcSession.save(this)
+        FloatingService.start(this)
+        floatButton?.postDelayed({ updateFloatButton() }, 300)
+        Toast.makeText(this, "الزرار العايم اشتغل. افتح السبورة ودوس على الدايرة الزرقا.", Toast.LENGTH_LONG).show()
+        moveTaskToBack(true)                                  // back to the board: the button is now on top of it
+    }
+
+    private fun askOverlayPermission() {
+        AlertDialog.Builder(this)
+            .setTitle("إذن الظهور فوق التطبيقات")
+            .setMessage("عشان الآلة تظهر فوق السبورة، Android محتاج إذن «الظهور فوق التطبيقات الأخرى».\n\nفي الشاشة الجاية فعّل الإذن لـ «آلة كاسيو للسبورة»، وارجع للتطبيق.")
+            .setPositiveButton("افتح الإعدادات") { _, _ ->
+                waitingForPermission = true
+                val specific = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+                val general = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+                val opened = runCatching { startActivity(specific) }.isSuccess || runCatching { startActivity(general) }.isSuccess
+                if (!opened) {
+                    waitingForPermission = false
+                    AlertDialog.Builder(this)
+                        .setTitle("الشاشة مش متاحة")
+                        .setMessage("الجهاز ده مش بيفتح شاشة إذن «الظهور فوق التطبيقات». غالبًا الشركة المصنّعة قافلاها. جرّب من: الإعدادات ← التطبيقات ← آلة كاسيو للسبورة ← الظهور فوق التطبيقات.")
+                        .setPositiveButton("تمام", null)
+                        .show()
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
     }
 
     private fun onKey(spec: KeySpec) {
@@ -144,7 +230,14 @@ class MainActivity : Activity() {
             val h = MeasureSpec.getSize(heightMeasureSpec)
             setMeasuredDimension(w, h)
             val aw = (w - paddingLeft - paddingRight).coerceAtLeast(1)
-            val ah = (h - paddingTop - paddingBottom).coerceAtLeast(1)
+            var ah = (h - paddingTop - paddingBottom).coerceAtLeast(1)
+            for (i in 1 until childCount) {
+                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(aw, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(ah, MeasureSpec.AT_MOST))
+            }
+            val buttonH = if (childCount > 1) getChildAt(1).measuredHeight + (12 * resources.displayMetrics.density).toInt() else 0
+            // on a tall screen the calculator sits below the button; on a wide one there is room above it
+            topGap = if (aw > ah) 0 else buttonH
+            ah = (ah - topGap).coerceAtLeast(1)
             var bh: Int
             var bw: Int
             if (aw > ah) {
@@ -155,18 +248,25 @@ class MainActivity : Activity() {
                 bh = (bw / CalculatorBodyView.ASPECT).toInt()
                 if (bh > ah) { bh = ah; bw = (bh * CalculatorBodyView.ASPECT).toInt() }
             }
-            for (i in 0 until childCount) {
-                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(bw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(bh, MeasureSpec.EXACTLY))
-            }
+            if (childCount > 0) getChildAt(0).measure(MeasureSpec.makeMeasureSpec(bw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(bh, MeasureSpec.EXACTLY))
         }
+
+        private var topGap = 0
 
         override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
             val aw = width - paddingLeft - paddingRight
             val ah = height - paddingTop - paddingBottom
-            for (i in 0 until childCount) {
+            if (childCount > 0) {
+                val c = getChildAt(0)
+                val x = paddingLeft + (aw - c.measuredWidth) / 2
+                val y = paddingTop + topGap + (ah - topGap - c.measuredHeight).coerceAtLeast(0) / 2
+                c.layout(x, y, x + c.measuredWidth, y + c.measuredHeight)
+            }
+            val m = (8 * resources.displayMetrics.density).toInt()
+            for (i in 1 until childCount) {
                 val c = getChildAt(i)
                 val x = paddingLeft + (aw - c.measuredWidth) / 2
-                val y = paddingTop + (ah - c.measuredHeight) / 2
+                val y = paddingTop + m / 2
                 c.layout(x, y, x + c.measuredWidth, y + c.measuredHeight)
             }
         }

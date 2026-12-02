@@ -11,8 +11,8 @@ android {
         applicationId = "com.tarek.casioboard"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2-es-plus-comp"
+        versionCode = 3
+        versionName = "0.3-floating"
     }
 
     // The release key never lives in this repository. GitHub Actions writes it from the repository
@@ -66,4 +66,5 @@ android {
 
 dependencies {
     implementation(project(":engine"))
+    testImplementation("junit:junit:4.13.2")
 }
