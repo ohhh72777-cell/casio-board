@@ -91,7 +91,7 @@ class MathRenderer(private val ink: Int, private val dim: Int) {
     }
 
     private fun templateBox(t: MTemplate, size: Float, cs: MSlot?, ci: Int): Box {
-        val small = maxOf(size * 0.62f, 12f)
+        val small = size * 0.62f
         fun slot(i: Int, sz: Float) = slotBox(t.slots[i], sz, cs, ci)
         val gap = size * 0.12f
         val stroke = maxOf(1.5f, size * 0.055f)
