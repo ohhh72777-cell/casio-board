@@ -100,8 +100,9 @@ expect_window() {                                 # expect_window <title> <prese
 }
 # the service is private to the app, so the test asks the app (test copy only) to start or open it
 fg_service() {
-  if [ "${1:-}" == "-a" ]; then adb shell am start -W -n $PKG/.ui.MainActivity --es float open >/dev/null
-  else adb shell am start -W -n $PKG/.ui.MainActivity --es float start >/dev/null; fi
+  # no -W: the app goes to the background at once, and on Android 8 "am start -W" would wait for ever
+  if [ "${1:-}" == "-a" ]; then timeout 30 adb shell am start -n $PKG/.ui.MainActivity --es float open >/dev/null
+  else timeout 30 adb shell am start -n $PKG/.ui.MainActivity --es float start >/dev/null; fi
 }
 fg_service; sleep 3
 expect_window CasioBubble present "floating button appears once the permission is given"
@@ -112,8 +113,16 @@ SIZE=$(adb shell wm size | tr -d '\r' | grep -o '[0-9]*x[0-9]*' | tail -1); SW=$
 adb shell input tap 3 $((SH/2)); sleep 2
 expect_window CasioPanel absent "touching the board outside shrinks it back"
 expect_window CasioBubble present "…to the round button"
-adb shell am start -W -a android.settings.SETTINGS >/dev/null; sleep 3
+# another app on screen (the home screen; Android's Settings app hides other apps' overlays on purpose)
+adb shell input keyevent KEYCODE_HOME; sleep 3
 expect_window CasioBubble present "the button stays on top of another app"
+# tapping the round button opens the calculator
+BX0=$(adb shell run-as $PKG cat shared_prefs/overlay.xml | tr -d '\r' | grep -o 'name="bubbleX" value="[0-9-]*"' | grep -o '[0-9-]*"$' | tr -d '"')
+BY0=$(adb shell run-as $PKG cat shared_prefs/overlay.xml | tr -d '\r' | grep -o 'name="bubbleY" value="[0-9-]*"' | grep -o '[0-9-]*"$' | tr -d '"')
+DENS0=$(adb shell wm density | tr -d '\r' | grep -o '[0-9]*' | tail -1); BS0=$((60*DENS0/160))
+adb shell input tap $((BX0+BS0/2)) $((BY0+BS0/2)); sleep 2
+expect_window CasioPanel present "tapping the round button opens the calculator"
+adb shell input tap 3 $((SH/2)); sleep 2
 # drag the button to the left side and lower: it snaps to the edge and remembers the place
 DENS=$(adb shell wm density | tr -d '\r' | grep -o '[0-9]*' | tail -1); BS=$((60*DENS/160))
 BX=$(adb shell run-as $PKG cat shared_prefs/overlay.xml | tr -d '\r' | grep -o 'name="bubbleX" value="[0-9-]*"' | grep -o '[0-9-]*"$' | tr -d '"')
@@ -123,19 +132,18 @@ NX=$(adb shell run-as $PKG cat shared_prefs/overlay.xml | tr -d '\r' | grep -o '
 NY=$(adb shell run-as $PKG cat shared_prefs/overlay.xml | tr -d '\r' | grep -o 'name="bubbleY" value="[0-9-]*"' | grep -o '[0-9-]*"$' | tr -d '"')
 if [ "$NX" == "0" ] && [ "$NY" != "$BY" ]; then echo "OK    dragging moves it, it sticks to the edge ($BX,$BY → $NX,$NY)"; else echo "FAIL  drag: ($BX,$BY → $NX,$NY)"; FAILS=$((FAILS+1)); fi
 # the floating calculator and the app share the same calculator
-fg_service -a com.tarek.casioboard.OPEN; sleep 2
-adb shell am start -W -a android.settings.SETTINGS >/dev/null; sleep 2
-fg_service -a com.tarek.casioboard.OPEN; sleep 2
-adb exec-out screencap -p > "shots-floating-over-settings.png" || true
+adb shell input keyevent KEYCODE_HOME; sleep 2
+fg_service -a com.tarek.casioboard.OPEN; sleep 3
+adb exec-out screencap -p > "shots-floating-over-home.png" || true
 adb shell am force-stop $PKG; sleep 2
 expect_window CasioBubble absent "stopping the app removes it"
-adb shell am start -W -n $PKG/.ui.MainActivity >/dev/null; sleep 3
+timeout 60 adb shell am start -W -n $PKG/.ui.MainActivity >/dev/null; sleep 3
 expect_window CasioBubble present "opening the app again brings it back (it was on)"
 adb shell input keyevent KEYCODE_HOME; sleep 1
 
 # Screenshots of the real screen, for a person to look at (Natural Display, menus, landscape size)
 mkdir -p shots
-[ -f shots-floating-over-settings.png ] && mv shots-floating-over-settings.png "shots/api$SDK-floating-over-settings.png"
+[ -f shots-floating-over-home.png ] && mv shots-floating-over-home.png "shots/api$SDK-floating-over-home.png"
 shot() {                                          # shot <name> <keys>
   adb shell am start -S -W -n $PKG/.ui.MainActivity --es keys "$2" >/dev/null   # -S: fresh start, so the keys arrive
   sleep 2
@@ -149,7 +157,7 @@ shot portrait-mode 'MODE'
 adb shell settings put system user_rotation 1; sleep 3
 shot landscape-sum 'SHIFT,LOGBASE,ALPHA,RPAREN,SQUARE,RIGHT,D1,RIGHT,D1,D0,EQUALS'
 shot landscape-solve 'ALPHA,RPAREN,SQUARE,ALPHA,CALC,D2,SHIFT,CALC,D1,EQUALS'
-adb shell am start -W -a android.settings.SETTINGS >/dev/null; sleep 2
+adb shell input keyevent KEYCODE_HOME; sleep 2
 fg_service -a com.tarek.casioboard.OPEN; sleep 3
 adb exec-out screencap -p > "shots/api$SDK-landscape-floating.png" || true
 adb shell settings put system user_rotation 0
