@@ -135,7 +135,7 @@ jobs:
           API: ${{ matrix.api }}
         run: |
           [ -d shots ] || exit 0
-          git config user.name "ci"; git config user.email "ci@users.noreply.github.com"
+          git config --global user.name "ci"; git config --global user.email "ci@users.noreply.github.com"
           for attempt in 1 2 3; do
             rm -rf /tmp/shots-branch
             git clone --depth 1 --branch ci-screenshots "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" /tmp/shots-branch 2>/dev/null \
