@@ -40,9 +40,13 @@ class CalculatorBodyView(context: Context, private val calc: CalculatorControlle
         addView(keypad, LayoutParams(LayoutParams.MATCH_PARENT, 0, 10f))
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+    /** The frame around screen and keys is set before the children are measured, so nothing spills over. */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
         val p = (minOf(w, h) * 0.035f).toInt()
-        setPadding(p, p, p, p)
+        if (paddingLeft != p || paddingTop != p) setPadding(p, p, p, p)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     override fun onDraw(canvas: Canvas) {

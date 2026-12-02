@@ -90,7 +90,7 @@ fi
 # Screenshots of the real screen, for a person to look at (Natural Display, menus, landscape size)
 mkdir -p shots
 shot() {                                          # shot <name> <keys>
-  adb shell am start -W -n $PKG/.ui.MainActivity --es keys "$2" >/dev/null
+  adb shell am start -S -W -n $PKG/.ui.MainActivity --es keys "$2" >/dev/null   # -S: fresh start, so the keys arrive
   sleep 2
   adb exec-out screencap -p > "shots/api$SDK-$1.png" || true
 }
