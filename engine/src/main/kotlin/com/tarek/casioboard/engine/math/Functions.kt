@@ -23,13 +23,12 @@ object Functions {
     // ---------- angles ----------
 
     /** The angle in exact degrees, when the input is exact and the unit allows it. */
-    private fun exactDegrees(x: Num, unit: AngleUnit): Rational? {
-        if (x !is Num.Exact) return null
-        return when (unit) {
-            AngleUnit.DEG -> x.q
-            AngleUnit.GRA -> x.q * Rational.of(9, 10)
-            AngleUnit.RAD -> if (x.q.isZero) Rational.ZERO else null
-        }
+    private fun exactDegrees(x: Num, unit: AngleUnit): Rational? = when {
+        x is Num.Exact && unit == AngleUnit.DEG -> x.q
+        x is Num.Exact && unit == AngleUnit.GRA -> x.q * Rational.of(9, 10)
+        x is Num.Exact && unit == AngleUnit.RAD -> if (x.q.isZero) Rational.ZERO else null
+        x is Num.PiQ && unit == AngleUnit.RAD -> x.q * Rational.of(180)        // π/6 rad = 30°
+        else -> null
     }
 
     private fun toRadians(x: Num, unit: AngleUnit): Double = when (unit) {
@@ -41,7 +40,22 @@ object Functions {
     private fun fromDegrees(deg: Rational, unit: AngleUnit): Num = when (unit) {
         AngleUnit.DEG -> Num.Exact(deg)
         AngleUnit.GRA -> Num.Exact(deg * Rational.of(10, 9))
-        AngleUnit.RAD -> Num.Approx(Math.toRadians(deg.toDouble()))
+        AngleUnit.RAD -> NumOps.piq(deg / Rational.of(180))                    // 30° = π/6
+    }
+
+    /** DRG▶: the value [x] given in [from] units, expressed in the current [to] unit. */
+    fun convertAngle(x: Num, from: AngleUnit, to: AngleUnit): Num {
+        if (from == to) return x
+        val inDegrees: Num = when (from) {
+            AngleUnit.DEG -> x
+            AngleUnit.GRA -> NumOps.mul(x, Num.Exact(Rational.of(9, 10)))
+            AngleUnit.RAD -> if (x is Num.PiQ) Num.Exact(x.q * Rational.of(180)) else NumOps.check(Num.Approx(Math.toDegrees(x.toDouble())))
+        }
+        return when (to) {
+            AngleUnit.DEG -> inDegrees
+            AngleUnit.GRA -> NumOps.mul(inDegrees, Num.Exact(Rational.of(10, 9)))
+            AngleUnit.RAD -> if (inDegrees is Num.Exact) NumOps.piq(inDegrees.q / Rational.of(180)) else NumOps.check(Num.Approx(Math.toRadians(inDegrees.toDouble())))
+        }
     }
 
     private fun fromRadians(r: Double, unit: AngleUnit): Num = when (unit) {

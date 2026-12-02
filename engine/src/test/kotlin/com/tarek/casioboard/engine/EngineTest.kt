@@ -4,6 +4,7 @@ import com.tarek.casioboard.engine.eval.EvalContext
 import com.tarek.casioboard.engine.eval.Evaluator
 import com.tarek.casioboard.engine.format.DisplayResult
 import com.tarek.casioboard.engine.format.Formatter
+import com.tarek.casioboard.engine.format.ShowOptions
 import com.tarek.casioboard.engine.math.AngleUnit
 import com.tarek.casioboard.engine.math.Num
 import com.tarek.casioboard.engine.math.Rational
@@ -20,7 +21,7 @@ class EngineTest {
 
     /** What the screen would show (exact form when it fits). */
     private fun shown(s: String, angle: AngleUnit = AngleUnit.DEG, decimal: Boolean = false) =
-        Formatter.format(eval(s, angle), decimal).toText()
+        Formatter.format(eval(s, angle), ShowOptions(decimal = decimal)).toText()
 
     private fun exact(s: String, n: Long, d: Long = 1, angle: AngleUnit = AngleUnit.DEG) =
         assertEquals("$s", Num.Exact(Rational.of(n, d)), eval(s, angle))
@@ -75,7 +76,8 @@ class EngineTest {
         assertEquals("0.8939966636", shown("sin(90)", AngleUnit.RAD))
         exact("sin(100)", 1, angle = AngleUnit.GRA)
         exact("sin⁻¹(1)", 90)
-        assertEquals("1.570796327", shown("sin⁻¹(1)", AngleUnit.RAD))
+        assertEquals("π/2", shown("sin⁻¹(1)", AngleUnit.RAD))
+        assertEquals("1.570796327", shown("sin⁻¹(1)", AngleUnit.RAD, decimal = true))
         exact("sin⁻¹(1)", 100, angle = AngleUnit.GRA)
     }
 
@@ -130,21 +132,22 @@ class EngineTest {
     }
 
     @Test fun countingAndPercent() {
-        exact("5P2", 20)
-        exact("5C2", 10)
-        exact("10C0", 1)
+        exact("5ℙ2", 20)
+        exact("5ℂ2", 10)
+        exact("10ℂ0", 1)
         exact("0!", 1)
         exact("50%", 1, 2)
         exact("200×15%", 30)
         error("3.5!", CalcError.Kind.MATH)
         error("(−1)!", CalcError.Kind.MATH)
         error("70!", CalcError.Kind.MATH)   // over 10^100, like the calculator
-        error("2C5", CalcError.Kind.MATH)
+        error("2ℂ5", CalcError.Kind.MATH)
         assertEquals("1.711224524E98", shown("69!"))
     }
 
     @Test fun implicitMultiplicationAndConstants() {
-        assertEquals("6.283185307", shown("2π"))
+        assertEquals("2π", shown("2π"))
+        assertEquals("6.283185307", shown("2π", decimal = true))
         exact("2(3+4)", 14)
         exact("(1+1)(2+3)", 10)
         exact("2sin(30)", 1)
@@ -197,7 +200,8 @@ class EngineTest {
         exact("2^10", 1024)
         exact("sqrt(16)+abs(-2)", 6)
         exact("-2^2", -4)
-        assertEquals("3.141592654", shown("pi"))
+        assertEquals("π", shown("pi"))
+        assertEquals("3.141592654", shown("pi", decimal = true))
     }
 
     @Test fun bigExactNumbersStayExact() {

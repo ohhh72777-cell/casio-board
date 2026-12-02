@@ -19,7 +19,7 @@ sealed class Token(val pos: Int) {
 
 /**
  * Turns calculator text into tokens. Accepts both the calculator's own symbols (× ÷ − √ π ᴇ ...)
- * and plain keyboard text (* / - sqrt pi E ...).
+ * and plain keyboard text (* / - sqrt pi ...). Capital letters A–F, X, Y, M are the memory variables.
  * The zero-width space U+200B only separates two keys typed one after the other (e.g. 2 then 10ˣ).
  */
 object Tokenizer {
@@ -36,11 +36,16 @@ object Tokenizer {
         "log" to "log", "ln" to "ln",
         "sqrt" to "sqrt", "cbrt" to "cbrt", "√" to "sqrt", "∛" to "cbrt",
         "Abs" to "abs", "abs" to "abs",
+        "∫" to "integral", "d/dx" to "deriv", "Σ" to "sum",
+        "Pol" to "pol", "Rec" to "rec", "Rnd" to "rnd", "RanInt#" to "ranint",
     ).sortedByDescending { it.first.length }
 
-    private val CONSTS: List<Pair<String, String>> = listOf(
-        "Ans" to "Ans", "pi" to "π", "π" to "π", "e" to "e", "M" to "M",
-    ).sortedByDescending { it.first.length }
+    /** Constants and the memory variables A–F, X, Y, M. */
+    private val CONSTS: List<Pair<String, String>> = (listOf(
+        "Ans" to "Ans", "Ran#" to "Ran#", "pi" to "π", "π" to "π", "e" to "e",
+    ) + VARIABLES.map { it to it }).sortedByDescending { it.first.length }
+
+    val VARIABLES: List<String> get() = listOf("A", "B", "C", "D", "E", "F", "X", "Y", "M")
 
     fun tokenize(text: String): List<Token> {
         val out = ArrayList<Token>()
@@ -59,8 +64,14 @@ object Tokenizer {
                 c == '*' || c == '×' -> out += Token.Op("×", i)
                 c == '/' || c == '÷' -> out += Token.Op("÷", i)
                 c == '^' -> out += Token.Op("^", i)
-                c == 'P' -> out += Token.Op("P", i)
-                c == 'C' -> out += Token.Op("C", i)
+                c == 'ℙ' -> out += Token.Op("P", i)                  // nPr
+                c == 'ℂ' -> out += Token.Op("C", i)                  // nCr
+                c == '=' -> out += Token.Op("=", i)                  // only in CALC / SOLVE equations
+                c == '⌟' -> out += Token.Op("⌟", i)                  // a⌟b fraction in Line mode
+                c == '°' -> out += Token.Postfix("°", i)             // degrees-minutes-seconds
+                c == 'ᴰ' -> out += Token.Postfix("ᴰ", i)             // DRG▶ markers: degrees,
+                c == 'ʳ' -> out += Token.Postfix("ʳ", i)             // radians,
+                c == 'ᵍ' -> out += Token.Postfix("ᵍ", i)             // grads
                 c == '²' -> out += Token.Postfix("²", i)
                 c == '³' -> out += Token.Postfix("³", i)
                 c == '!' -> out += Token.Postfix("!", i)
@@ -98,7 +109,7 @@ object Tokenizer {
         }
         if (sb.toString() == ".") throw CalcError.syntax("lonely decimal point", start)
         var mant = Rational.parseDecimal(if (sb.endsWith(".")) sb.append('0').toString() else sb.toString().let { if (it.startsWith(".")) "0$it" else it })
-        if (i < s.length && (s[i] == 'ᴇ' || s[i] == 'E')) {
+        if (i < s.length && s[i] == 'ᴇ') {
             var j = i + 1
             var neg = false
             if (j < s.length && (s[j] == '−' || s[j] == '-')) { neg = true; j++ }

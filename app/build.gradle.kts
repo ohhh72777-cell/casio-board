@@ -11,8 +11,8 @@ android {
         applicationId = "com.tarek.casioboard"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1-phase1"
+        versionCode = 2
+        versionName = "0.2-es-plus-comp"
     }
 
     // The release key never lives in this repository. GitHub Actions writes it from the repository

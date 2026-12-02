@@ -9,29 +9,37 @@ import android.graphics.Color
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
-import android.widget.LinearLayout
+import android.widget.FrameLayout
 import android.widget.Toast
 import com.tarek.casioboard.data.CalcSession
-import com.tarek.casioboard.engine.calc.KeyId
-import com.tarek.casioboard.engine.calc.KeyPad
+import com.tarek.casioboard.engine.calc.Action
 import com.tarek.casioboard.engine.calc.KeySpec
 
-/** Full-screen calculator. Landscape (the board): keys in two blocks side by side. Portrait (phone): stacked. */
+/**
+ * The calculator on its own screen. On a wide screen (the board) it takes about 72% of the usable
+ * height, so it never reaches the system bar at the bottom; on a phone held upright it fills the width.
+ */
 class MainActivity : Activity() {
 
     private val calc get() = CalcSession.controller
-    private lateinit var display: CalculatorDisplayView
-    private val keypads = mutableListOf<KeypadView>()
+    private lateinit var body: CalculatorBodyView
+    private var offSeen = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CalcSession.ensureLoaded(this)
+        offSeen = calc.offRequests
         buildUi()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        buildUi()                                             // same calculator, new arrangement
+        buildUi()                                             // same calculator, new size
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::body.isInitialized) body.refresh()
     }
 
     override fun onPause() {
@@ -40,46 +48,33 @@ class MainActivity : Activity() {
     }
 
     private fun buildUi() {
-        keypads.clear()
-        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_LTR           // keys stay in calculator order on an Arabic system
-            setBackgroundColor(Color.parseColor("#1E2329"))
-            val p = (resources.displayMetrics.density * 8).toInt()
-            setPadding(p, p, p, p)
+        val frame = SizingFrame(this)
+        frame.setBackgroundColor(Color.parseColor("#121316"))
+        @Suppress("DEPRECATION")
+        frame.setOnApplyWindowInsetsListener { v, insets ->
+            // keep clear of the status bar and the navigation bar at the bottom of the board
+            v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+            insets
         }
-        display = CalculatorDisplayView(this, calc).apply {
-            setOnLongClickListener { copyResult(); true }
-            isFocusable = false
-            isFocusableInTouchMode = false
-        }
-        root.addView(display, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, if (landscape) 3f else 2.6f))
-
-        val sci = KeypadView(this, KeyPad.scientificRows, { calc.shift }, ::onKey)
-        val num = KeypadView(this, KeyPad.numberRows, { calc.shift }, ::onKey)
-        keypads += sci; keypads += num
-        if (landscape) {
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(sci, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.2f))
-            row.addView(View(this), LinearLayout.LayoutParams((resources.displayMetrics.density * 12).toInt(), 1))
-            row.addView(num, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
-            root.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 7f))
-        } else {
-            root.addView(sci, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 4f))
-            root.addView(num, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 4.2f))
-        }
-        setContentView(root)
+        body = CalculatorBodyView(this, calc, ::onKey)
+        body.display.setOnLongClickListener { copyResult(); true }
+        frame.addView(body)
+        setContentView(frame)
+        frame.requestApplyInsets()
     }
 
     private fun onKey(spec: KeySpec) {
         calc.press(spec)
-        refresh()
+        afterKey()
     }
 
-    private fun refresh() {
-        display.invalidate()
-        keypads.forEach { it.refresh() }
+    private fun afterKey() {
+        body.refresh()
+        if (calc.offRequests != offSeen) {                    // SHIFT AC (OFF): put the calculator away
+            offSeen = calc.offRequests
+            CalcSession.save(this)
+            moveTaskToBack(true)
+        }
     }
 
     /** Long press on the screen copies the result (or the expression) as text. */
@@ -104,20 +99,58 @@ class MainActivity : Activity() {
     }
 
     private fun handleKey(keyCode: Int, event: KeyEvent): Boolean {
-        val id = when (keyCode) {
-            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> KeyId.EQUALS
-            KeyEvent.KEYCODE_DEL -> KeyId.DEL
-            KeyEvent.KEYCODE_FORWARD_DEL -> KeyId.FWD_DEL
-            KeyEvent.KEYCODE_ESCAPE -> KeyId.AC
-            KeyEvent.KEYCODE_DPAD_LEFT -> KeyId.LEFT
-            KeyEvent.KEYCODE_DPAD_RIGHT -> KeyId.RIGHT
-            KeyEvent.KEYCODE_DPAD_UP -> KeyId.UP
-            KeyEvent.KEYCODE_DPAD_DOWN -> KeyId.DOWN
+        val a = when (keyCode) {
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> Action.EQUALS
+            KeyEvent.KEYCODE_DEL -> Action.DEL
+            KeyEvent.KEYCODE_ESCAPE -> Action.AC
+            KeyEvent.KEYCODE_DPAD_LEFT -> Action.LEFT
+            KeyEvent.KEYCODE_DPAD_RIGHT -> Action.RIGHT
+            KeyEvent.KEYCODE_DPAD_UP -> Action.UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> Action.DOWN
             else -> null
         }
-        if (id != null) { calc.perform(id); refresh(); return true }
+        if (keyCode == KeyEvent.KEYCODE_FORWARD_DEL) { calc.editor.deleteForward(); afterKey(); return true }
+        if (a != null) { calc.perform(a); afterKey(); return true }
         val ch = event.unicodeChar
-        if (ch != 0) { calc.typeKey(ch.toChar()); refresh(); return true }
+        if (ch != 0) { calc.typeKey(ch.toChar()); afterKey(); return true }
         return false
     }
+
+    /** Gives the calculator its size: ~72% of the height on a wide screen, the full width on a tall one. */
+    private class SizingFrame(context: Context) : FrameLayout(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            val h = MeasureSpec.getSize(heightMeasureSpec)
+            setMeasuredDimension(w, h)
+            val aw = (w - paddingLeft - paddingRight).coerceAtLeast(1)
+            val ah = (h - paddingTop - paddingBottom).coerceAtLeast(1)
+            var bh: Int
+            var bw: Int
+            if (aw > ah) {
+                bh = (ah * 0.72f).toInt()
+                bw = (bh * CalculatorBodyView.ASPECT).toInt()
+            } else {
+                bw = (aw * 0.98f).toInt()
+                bh = (bw / CalculatorBodyView.ASPECT).toInt()
+                if (bh > ah) { bh = ah; bw = (bh * CalculatorBodyView.ASPECT).toInt() }
+            }
+            for (i in 0 until childCount) {
+                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(bw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(bh, MeasureSpec.EXACTLY))
+            }
+        }
+
+        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            val aw = width - paddingLeft - paddingRight
+            val ah = height - paddingTop - paddingBottom
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                val x = paddingLeft + (aw - c.measuredWidth) / 2
+                val y = paddingTop + (ah - c.measuredHeight) / 2
+                c.layout(x, y, x + c.measuredWidth, y + c.measuredHeight)
+            }
+        }
+    }
+
+    @Suppress("unused")
+    private fun View.hide() { visibility = View.GONE }
 }
