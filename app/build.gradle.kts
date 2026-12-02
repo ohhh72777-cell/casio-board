@@ -15,9 +15,30 @@ android {
         versionName = "0.1-phase1"
     }
 
+    // The release key never lives in this repository. GitHub Actions writes it from the repository
+    // Secrets into a temporary file and passes its path and password here as environment variables.
+    val keystorePath: String? = System.getenv("SIGNING_KEYSTORE_FILE")
+    val keystorePassword: String? = System.getenv("SIGNING_PASSWORD")
+    val canSign = !keystorePath.isNullOrBlank() && !keystorePassword.isNullOrBlank()
+
+    signingConfigs {
+        create("release") {
+            if (canSign) {
+                storeFile = file(keystorePath!!)
+                storeType = "pkcs12"
+                storePassword = keystorePassword
+                keyAlias = "casioboard"
+                keyPassword = keystorePassword
+                enableV1Signing = true
+                enableV2Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = if (canSign) signingConfigs.getByName("release") else null
         }
     }
 
@@ -32,8 +53,14 @@ android {
 
     sourceSets["main"].java.srcDirs("src/main/kotlin")
 
+    // Compatibility check: fails the build if any code calls an Android API newer than minSdk (Android 8).
     lint {
-        abortOnError = false
+        checkOnly += setOf("NewApi", "InlinedApi")
+        checkDependencies = true
+        abortOnError = true
+        warningsAsErrors = true
+        textReport = true
+        textOutput = file("stdout")
     }
 }
 

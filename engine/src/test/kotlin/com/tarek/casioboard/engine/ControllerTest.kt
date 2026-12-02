@@ -59,6 +59,20 @@ class ControllerTest {
         assertEquals("2/3", c.shown())
     }
 
+    @Test fun physicalKeyboardOneKeyAtATime() {
+        fun typed(s: String): String? { val c = CalculatorController(); s.forEach { c.typeKey(it) }; return c.shown() }
+        assertEquals("1/2", typed("sin(30)\n"))
+        assertEquals("1/2", typed("sin30\n"))
+        assertEquals("1", typed("sinh(0)+1\n"))
+        assertEquals("2√(2)", typed("sqrt(8)\n"))
+        assertEquals("14", typed("2+3*4\n"))
+        assertEquals("2", typed("log(100)\n"))
+        assertEquals("1", typed("ln(e)\n"))
+        assertEquals("6.283185307", typed("2pi\n"))
+        assertEquals("2000", typed("2E3\n"))
+        assertEquals("5", typed("2+3xyz\n"))           // unknown letters are ignored
+    }
+
     @Test fun continueFromAnswer() {
         val c = calc(KeyId.D5, KeyId.EQUALS, KeyId.ADD, KeyId.D2, KeyId.EQUALS)
         assertEquals("Ans+2", c.expressionText)

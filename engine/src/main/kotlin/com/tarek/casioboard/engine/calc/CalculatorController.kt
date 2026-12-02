@@ -264,6 +264,45 @@ class CalculatorController {
         }
     }
 
+    /** Letters typed so far on a physical keyboard, waiting to become a word such as "sin". */
+    private var pendingWord = ""
+    private var skipNextParen = false                  // "sinh" already opened its bracket
+
+    /**
+     * One character from a physical keyboard. Letters are collected until they spell a function
+     * ("sin", "sqrt", "pi"…); "sin" waits one more key because it could still become "sinh".
+     */
+    fun typeKey(c: Char) {
+        val skip = skipNextParen
+        skipNextParen = false
+        if (c.isLetter()) {
+            val buf = pendingWord + c
+            val candidates = WORDS.map { it.first } + "e"
+            if (candidates.none { it.startsWith(buf) }) {
+                commitWord(null)
+                if (c == 'E') perform(KeyId.EXP10)
+                else if (candidates.any { it.startsWith(c.toString()) }) typeKey(c)
+                return
+            }
+            pendingWord = buf
+            if (candidates.count { it.startsWith(buf) } == 1 && buf in candidates) skipNextParen = commitWord(null)
+            return
+        }
+        val skipParen = commitWord(c) || skip
+        if (!(skipParen && c == '(')) typeText(c.toString())
+    }
+
+    /** Turns the collected letters into their key. Returns true when the word opened a bracket ("sin("). */
+    private fun commitWord(next: Char?): Boolean {
+        val w = pendingWord
+        pendingWord = ""
+        if (w.isEmpty()) return false
+        if (w == "e") { perform(KeyId.E); return false }
+        if (WORDS.none { it.first == w }) return false          // not a word: the letters are dropped
+        typeText(w)
+        return w != "Ans" && w != "pi"
+    }
+
     // ----- saving -----
 
     /** Everything needed to come back exactly where the teacher left off. */

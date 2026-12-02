@@ -103,7 +103,7 @@ class MainActivity : Activity() {
         }
         if (id != null) { calc.perform(id); refresh(); return true }
         val ch = event.unicodeChar
-        if (ch != 0) { calc.typeText(ch.toChar().toString()); refresh(); return true }
+        if (ch != 0) { calc.typeKey(ch.toChar()); refresh(); return true }
         return super.onKeyDown(keyCode, event)
     }
 }

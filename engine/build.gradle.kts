@@ -1,6 +1,7 @@
 // The calculation engine: plain Kotlin, no Android, so it is tested on any computer.
 plugins {
     id("org.jetbrains.kotlin.jvm")
+    id("com.android.lint")      // lets the app's Android 8 compatibility check read the engine too
 }
 
 java {
